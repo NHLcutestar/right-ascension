@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>赤經：用時間量天空</title>
+<meta name="claude:search" content="互動天文教材，解釋赤經為什麼用時、分、秒當單位。把立體天球分步投影成北天極俯視圖，可拖曳換視角，看星星何時通過子午線，並換算赤經與角度。">
+<style>
+:root{box-sizing:border-box;--bg:#eef2f8;--ink:#14213d;--card:#fff;--mute:#526079;--hot:#b4530a;--line:#c5cfe0;color-scheme:light;padding:env(safe-area-inset-top,0) 0 env(safe-area-inset-bottom,0)}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#0d1630;--ink:#e8eeff;--card:#17234a;--mute:#a9b6d6;--hot:#ffc14d;--line:#34467a;color-scheme:dark}}
+:root[data-theme=dark]{--bg:#0d1630;--ink:#e8eeff;--card:#17234a;--mute:#a9b6d6;--hot:#ffc14d;--line:#34467a;color-scheme:dark}
+*{box-sizing:inherit}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.7 system-ui,"Noto Sans TC",sans-serif}
+main{max-width:640px;margin:auto;padding:20px 16px}
+h1{margin:0;font-size:1.7rem}h2{font-size:1.15rem;margin:28px 0 6px}
+svg{width:100%;height:auto;display:block}
+text{fill:var(--ink);font-size:13px;text-anchor:middle;dominant-baseline:middle}
+input[type=range]{width:100%;accent-color:var(--hot)}
+button,input[type=number]{font:inherit;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:8px;padding:6px 12px}
+button[aria-pressed=true]{border-color:var(--hot);color:var(--hot);font-weight:700}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:8px 0}
+.box{background:var(--card);border-radius:12px;padding:12px 16px}
+b{color:var(--hot)}
+input[type=number]{width:5em}
+</style>
+</head>
+<body>
+<main>
+<h1>赤經：用時間量天空</h1>
+<p>地球自轉，看起來就像整個天空在轉。天空就是一個大時鐘：轉一圈是 24「恆星時」，所以星星的東西位置可以直接用時間來標示。</p>
+
+<div class="row" id="stages"><button>① 立體天球</button><button>② 畫赤經線</button><button>③ 投影到赤道</button><button>④ 北極俯視</button><button id="demo">自動示範</button></div>
+<canvas id="sky" role="img" aria-label="可旋轉的天球，可轉換成北極俯視的平面圖" style="width:100%;aspect-ratio:1;touch-action:none;cursor:grab"></canvas>
+<div class="box" id="say" aria-live="polite"></div>
+<label for="t">轉動天空（目前恆星時 <b id="lst"></b>）</label>
+<input id="t" type="range" min="0" max="1439" value="0">
+<div class="row"><button id="play">播放</button><button id="step">前進 1 小時</button></div>
+<p style="color:var(--mute);font-size:.9rem;margin:0">拖曳圖形可以自由換視角。橘色虛線是你的子午線。</p>
+
+<h2>選一顆星</h2>
+<div class="row" id="stars"></div>
+<div class="box" id="info" aria-live="polite"></div>
+
+<h2>時分秒換成角度</h2>
+<p>360° ÷ 24 時 = 每 1 時是 15°。</p>
+<div class="row"><input type="number" id="h" min="0" max="23" value="6" aria-label="時">時<input type="number" id="m" min="0" max="59" value="45" aria-label="分">分<input type="number" id="s" min="0" max="59" value="0" aria-label="秒">秒</div>
+<div class="box" id="deg"></div>
+<p>注意：赤經的 1 分是角度的 15 角分（15′），1 秒是 15 角秒（15″），名稱像但大小不同。</p>
+
+<h2>考考你</h2>
+<p>現在織女星（赤經 18時37分）正好在子午線上。大約多久後，牛郎星（19時51分）會到子午線？</p>
+<div class="row" id="quiz"><button data-a="0">14 分鐘</button><button data-a="1">1 小時 14 分</button><button data-a="0">18 小時 30 分</button></div>
+<div id="ans" aria-live="polite"></div>
+
+<h2>老師補充</h2>
+<p>赤經的起點（0 時）是春分點，往東增加。恆星時的一天約為 23 時 56 分 4 秒的手錶時間，因為地球一邊自轉、一邊繞太陽公轉。所以同一顆星每天大約提早 4 分鐘通過子午線。</p>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+const S=[["春分點",0,0,118],["參宿四",5,55,100],["天狼星",6,45,135],["軒轅十四",10,8,110],["大角星",14,16,130],["心宿二",16,29,95],["織女星",18,37,125],["牛郎星",19,51,105]].map(([n,h,m,r])=>({n,h,m,v:h*60+m,r}));
+let lst=0,sel=S[6],timer=null;
+const hm=v=>`${Math.floor(v/60)}時${String(v%60).padStart(2,"0")}分`;
+const DEC={春分點:0,參宿四:7.4,天狼星:-16.7,軒轅十四:12,大角星:19.2,心宿二:-26.4,織女星:38.8,牛郎星:8.9},D=Math.PI/180;
+const V=[{e:18,y:-35,p:0,g:0},{e:25,y:-35,p:0,g:1},{e:30,y:-30,p:1,g:1},{e:90,y:0,p:1,g:1}];
+const SAY=["地球在中心，星星貼在一個想像的大球（天球）上。中間的圈是天赤道，是地球赤道往天空的延伸。","從天球北極到南極畫線，像地球的經線。這就是赤經線，每 1 時一條，共 24 條。","讓每顆星沿著自己的赤經線滑到天赤道。南北高低（赤緯）拿掉了，只留下東西位置（赤經）。","把視角移到北極正上方，天赤道看起來就是一個圓，像 24 小時的鐘面。"];
+let cur={...V[0]},anim=0,stage=0,auto=null;
+function render(){
+ const c=$("sky"),W=c.clientWidth,dpr=devicePixelRatio||1;if(c.width!==Math.round(W*dpr))c.width=c.height=Math.round(W*dpr);
+ const g=c.getContext("2d"),cs=getComputedStyle(document.documentElement),col=n=>cs.getPropertyValue(n).trim();
+ g.setTransform(c.width/420,0,0,c.width/420,0,0);g.clearRect(0,0,420,420);g.textAlign="center";g.textBaseline="middle";g.font="13px system-ui";
+ const e=cur.e*D,y=cur.y*D,R=160;
+ const P=(min,dec,r=R)=>{const a=(min-lst)/1440*2*Math.PI,d=dec*D,x0=-Math.cos(d)*Math.sin(a),y0=Math.cos(d)*Math.cos(a),z=Math.sin(d),x=x0*Math.cos(y)-y0*Math.sin(y),yy=x0*Math.sin(y)+y0*Math.cos(y);return[210+r*x,210-r*(z*Math.cos(e)+yy*Math.sin(e)),z*Math.sin(e)-yy*Math.cos(e)]};
+ const path=(pts,color,w,alpha=1,dash=[])=>{g.strokeStyle=col(color);g.lineWidth=w;g.setLineDash(dash);for(let i=1;i<pts.length;i++){g.globalAlpha=alpha*(pts[i][2]<-.05?.35:1);g.beginPath();g.moveTo(pts[i-1][0],pts[i-1][1]);g.lineTo(pts[i][0],pts[i][1]);g.stroke()}g.globalAlpha=1;g.setLineDash([])};
+ const text=(t,p,color="--ink")=>{g.fillStyle=col(color);g.fillText(t,p[0],p[1])};
+ const range=(a,b,n)=>Array.from({length:n+1},(_,i)=>a+(b-a)*i/n);
+ g.strokeStyle=col("--line");g.lineWidth=1;g.beginPath();g.arc(210,210,R,0,7);g.stroke();
+ for(let h=0;h<24;h++){
+  if(cur.g>.01)path(range(-90,90,24).map(d=>P(h*60,d)),h?"--line":"--hot",h?1:2,cur.g);
+  if(h%(cur.e>60?1:3)===0)text(h+"h",P(h*60,0,R*1.11),"--mute");
+ }
+ path(range(0,1440,96).map(m=>P(m,0)),"--mute",2);
+ path(range(0,90,24).map(d=>P(lst,d)),"--hot",3,1,[7,5]);text("子午線",P(lst,cur.e>60?0:48,R*(cur.e>60?1.23:1.1)),"--hot");
+ if(cur.e<80){const n=P(0,90),s=P(0,-90);path([[210,210,1],n],"--mute",1,1,[3,4]);text("天球北極",[n[0],n[1]-12]);text("南極",[s[0],s[1]+12],"--mute")}
+ g.fillStyle="#2f6fd0";g.beginPath();g.arc(210,210,26,0,7);g.fill();g.fillStyle="#fff";g.fillText("地球",210,210);
+ S.map(s=>({s,q:P(s.v,DEC[s.n]*(1-cur.p))})).sort((a,b)=>a.q[2]-b.q[2]).forEach(({s,q})=>{const on=s===sel;
+  if(cur.p>.05&&cur.e<80)path(range(DEC[s.n]*(1-cur.p),DEC[s.n],12).map(d=>P(s.v,d)),"--hot",1.5,.8,[3,3]);
+  if(on)path([[210,210,1],q],"--hot",1.5);
+  g.fillStyle=col(on?"--hot":"--ink");g.beginPath();g.arc(q[0],q[1],on?8:5,0,7);g.fill();text(s.n,[q[0],q[1]+17])});
+}
+function go(i){stage=i;$("say").textContent=SAY[i];[...$("stages").children].slice(0,4).forEach((b,j)=>b.setAttribute("aria-pressed",j===i));
+ cancelAnimationFrame(anim);const from={...cur},to=V[i],t0=performance.now();
+ const f=now=>{let k=Math.min(1,Math.max(0,(now-t0)/1600));k=k*k*(3-2*k);for(const n in to)cur[n]=from[n]+(to[n]-from[n])*k;render();if(k<1)anim=requestAnimationFrame(f)};anim=requestAnimationFrame(f)}
+function draw(){
+ render();
+ $("lst").textContent=hm(lst);$("t").value=lst;
+ const w=(sel.v-lst+1440)%1440;
+ $("info").innerHTML=`<strong>${sel.n}</strong>　赤經 <b>${hm(sel.v)}</b>（${(sel.v/4).toFixed(2)}°）<br>`+(w?`還要 <b>${hm(w)}</b>（恆星時）才會通過子午線。`:`<b>現在正通過子午線！</b>此刻恆星時 = 它的赤經。`);
+ [...$("stars").children].forEach((e,i)=>e.setAttribute("aria-pressed",S[i]===sel));
+}
+S.forEach(s=>{const e=document.createElement("button");e.textContent=s.n;e.onclick=()=>{sel=s;draw()};$("stars").append(e)});
+function stop(){clearInterval(timer);timer=null;$("play").textContent="播放"}
+$("t").oninput=e=>{stop();lst=+e.target.value;draw()};
+$("step").onclick=()=>{stop();lst=(lst+60)%1440;draw()};
+$("play").onclick=()=>{if(timer)return stop();$("play").textContent="暫停";timer=setInterval(()=>{lst=(lst+4)%1440;draw()},60)};
+function conv(){const h=+$("h").value,m=+$("m").value,s=+$("s").value;
+ $("deg").innerHTML=`${h}×15° + ${m}×15′ + ${s}×15″ = <b>${((h+m/60+s/3600)*15).toFixed(4)}°</b>`}
+["h","m","s"].forEach(i=>$(i).oninput=conv);
+$("quiz").onclick=e=>{const a=e.target.dataset.a;if(a==null)return;$("ans").innerHTML=a==1?"<b>答對了！</b>赤經相減就是等待時間：19:51 − 18:37 = 1 時 14 分。":"再想想：把兩顆星的赤經相減。"};
+const halt=()=>{clearInterval(auto);auto=null;$("demo").textContent="自動示範"};
+[...$("stages").children].slice(0,4).forEach((b,i)=>b.onclick=()=>{halt();go(i)});
+$("demo").onclick=()=>{if(auto)return halt();go(0);$("demo").textContent="停止示範";auto=setInterval(()=>{go(stage+1);if(stage===3)halt()},4500)};
+let last=null;const c=$("sky");
+c.onpointerdown=ev=>{halt();cancelAnimationFrame(anim);last=[ev.clientX,ev.clientY];c.setPointerCapture(ev.pointerId)};
+c.onpointermove=ev=>{if(!last)return;cur.y+=(ev.clientX-last[0])*.5;cur.e=Math.max(0,Math.min(90,cur.e+(ev.clientY-last[1])*.5));last=[ev.clientX,ev.clientY];render()};
+c.onpointerup=c.onpointercancel=()=>last=null;
+addEventListener("resize",render);matchMedia("(prefers-color-scheme:dark)").addEventListener("change",render);
+new MutationObserver(render).observe(document.documentElement,{attributes:true});
+draw();conv();go(0);
+</script>
+</body>
+</html>
